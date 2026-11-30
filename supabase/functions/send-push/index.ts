@@ -11,6 +11,7 @@ const cors = {
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 const SUBJECT = 'https://gmm-glasstech-operaciones.vercel.app';
 const RECENT_MS = 10 * 60 * 1000;
+const INBOX_DAYS = 30;
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
@@ -49,6 +50,15 @@ Deno.serve(async (req) => {
     if (typeof body.endpoint === 'string') await db.from('push_subscriptions').delete().eq('endpoint', body.endpoint).eq('profile_id', me.id);
     return json({ ok: true });
   }
+  // Solo administradores: cuántos dispositivos con avisos activos tiene cada perfil (la tabla no se puede leer desde la App).
+  if (action === 'devices') {
+    if (me.rol !== 'admin') return json({ error: 'Solo administradores' }, 403);
+    const { data: rows, error } = await db.from('push_subscriptions').select('profile_id');
+    if (error) return json({ error: error.message }, 400);
+    const devices: Record<string, number> = {};
+    for (const r of rows ?? []) devices[r.profile_id] = (devices[r.profile_id] ?? 0) + 1;
+    return json({ ok: true, devices });
+  }
   if (action !== 'notify') return json({ error: 'Acción inválida' }, 400);
 
   // ── Avisos: los destinatarios y el texto salen de la base de datos, nunca del cliente ──
@@ -86,22 +96,38 @@ Deno.serve(async (req) => {
     }
     default: return json({ error: 'Evento desconocido' }, 400);
   }
-  if (!notice.recipients.length) return json({ ok: true, sent: 0, reason: 'sin destinatarios' });
+  // Cada resultado queda en los logs de la función (Supabase → Edge Functions → send-push → Logs) para poder diagnosticar un aviso que no llegó.
+  const recipients = notice.recipients;
+  const finish = (r: Record<string, unknown>) => {
+    console.log(JSON.stringify({ fn: 'send-push', event: body.event, key, actor: me.id, recipients: recipients.length, ...r }));
+    return json({ ok: true, sent: r.sent, devices: r.devices, reason: r.reason, recipients: recipients.length }); // al cliente solo conteos; los ids quedan en los logs
+  };
+  if (!recipients.length) return finish({ sent: 0, reason: 'sin destinatarios' });
 
   // Un evento se envía una sola vez.
   const { error: dup } = await db.from('push_log').insert({ key });
-  if (dup) return json({ ok: true, sent: 0, reason: 'ya enviado' });
+  if (dup) return finish({ sent: 0, reason: 'ya enviado' });
 
-  const { data: subs } = await db.from('push_subscriptions').select('endpoint, p256dh, auth').in('profile_id', notice.recipients);
-  if (!subs?.length) return json({ ok: true, sent: 0, reason: 'sin dispositivos' });
+  // Bandeja de la App: el aviso queda guardado para cada destinatario aunque no tenga dispositivo o el push falle.
+  const { error: inboxErr } = await db.from('notifications').insert(recipients.map((profile_id) => ({ profile_id, title: notice!.title, body: notice!.body, url: notice!.url, tag: notice!.tag })));
+  if (inboxErr) console.error('bandeja', inboxErr.message);
+  await db.from('notifications').delete().lt('created', new Date(Date.now() - INBOX_DAYS * 86400000).toISOString()); // conserva solo los últimos días
+
+  const { data: subs } = await db.from('push_subscriptions').select('endpoint, p256dh, auth, profile_id').in('profile_id', recipients);
+  const withDevice = new Set((subs ?? []).map((s) => s.profile_id));
+  const sinDispositivo = recipients.filter((id) => !withDevice.has(id)); // quienes no recibieron push porque nunca lo activaron
+  if (!subs?.length) return finish({ sent: 0, devices: 0, reason: 'sin dispositivos', sin_dispositivo: sinDispositivo, bandeja: !inboxErr });
   const k = await keys();
   webpush.setVapidDetails(SUBJECT, k.public_key, k.private_key);
   const payload = JSON.stringify({ title: notice.title, body: notice.body, url: notice.url, tag: notice.tag });
-  let sent = 0; const dead: string[] = [];
+  let sent = 0; const dead: string[] = []; const errors: (number | string)[] = [];
   await Promise.all(subs.map(async (s) => {
     try { await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 3600, urgency: notice!.urgent ? 'high' : 'normal' }); sent++; }
-    catch (e) { const code = (e as { statusCode?: number }).statusCode; if (code === 404 || code === 410) dead.push(s.endpoint); else console.error('push', code, (e as Error).message); }
+    catch (e) {
+      const code = (e as { statusCode?: number }).statusCode; errors.push(code ?? 'sin código');
+      if (code === 404 || code === 410) dead.push(s.endpoint); else console.error('push', code, (e as Error).message);
+    }
   }));
   if (dead.length) await db.from('push_subscriptions').delete().in('endpoint', dead);
-  return json({ ok: true, sent, recipients: notice.recipients.length, devices: subs.length });
+  return finish({ sent, devices: subs.length, failed: errors.length, errors, dead: dead.length, sin_dispositivo: sinDispositivo, bandeja: !inboxErr });
 });
