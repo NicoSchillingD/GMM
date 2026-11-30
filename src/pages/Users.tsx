@@ -1,8 +1,8 @@
 import { Top } from '../components/Brand';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useApp } from '../lib/app';
 import { insert, isDemo, remove, supabase, uid, update } from '../lib/db';
-import { notifyEvent } from '../lib/push';
+import { deviceCounts, notifyEvent } from '../lib/push';
 import type { Profile, Role } from '../lib/types';
 
 export default function UsersPage() {
@@ -16,6 +16,9 @@ export default function UsersPage() {
   const [pw, setPw] = useState('');
   const pick = (p: Profile) => { setSel(p.id); setPw(''); setAsgMsg(''); if (window.matchMedia('(max-width: 820px)').matches) window.scrollTo({ top: 0 }); setEd({ nombre: p.nombre, email: p.email, rol: p.rol }); setMsg(''); };
   const admins = data.profiles.filter((p) => p.rol === 'admin');
+  // Dispositivos con avisos activos por persona (solo lo ve el administrador; null = sin datos).
+  const [dev, setDev] = useState<Record<string, number> | null>(null);
+  useEffect(() => { if (!isDemo && can()) void deviceCounts().then(setDev); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Edita o elimina un perfil. En Supabase pasa por la función de servidor (que también cambia/elimina el acceso). */
   const manage = async (action: 'update' | 'delete', p: Profile, v?: { nombre: string; email: string; rol: Role }): Promise<boolean> => {
@@ -111,7 +114,8 @@ export default function UsersPage() {
             <tr key={p.id} className="click" onClick={() => pick(p)} style={{ background: sel === p.id ? 'var(--sky-100)' : undefined }}>
               <td><b>{p.nombre}</b><div className="muted">{p.email}</div></td>
               <td><select value={p.rol} onClick={(e) => e.stopPropagation()} onChange={async (e) => { const rol = e.target.value as Role; if (await manage('update', p, { nombre: p.nombre, email: p.email, rol }) && sel === p.id) setEd((x) => x && { ...x, rol }); }}><option value="admin">Admin</option><option value="mantenimiento">Mantenimiento</option><option value="supervisor">Supervisor</option><option value="consulta">Consulta</option></select></td>
-              <td className="muted">{data.assignments.filter((a) => a.profile_id === p.id).length} asig.</td></tr>
+              <td className="muted">{data.assignments.filter((a) => a.profile_id === p.id).length} asig.</td>
+              {dev && <td className={dev[p.id] ? 'avisos-on' : p.rol === 'mantenimiento' ? 'avisos-off' : 'muted'} title="Dispositivos de esta persona con notificaciones activadas">{dev[p.id] ? `Avisos activos (${dev[p.id]})` : 'Avisos sin activar'}</td>}</tr>
           ))}</tbody></table>
           {sel && ed && <div className="form" style={{ marginTop: 16, paddingTop: 16, borderTop: '1px solid var(--border-1)' }}>
             <h3>Editar perfil</h3>

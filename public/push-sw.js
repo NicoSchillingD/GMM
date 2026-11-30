@@ -2,9 +2,13 @@
 self.addEventListener('push', (event) => {
   let d = {};
   try { d = event.data ? event.data.json() : {}; } catch { d = { body: event.data ? event.data.text() : '' }; }
-  event.waitUntil(self.registration.showNotification(d.title || 'GMM', {
-    body: d.body || '', icon: '/icon-192.png', badge: '/icon-192.png', tag: d.tag, renotify: !!d.tag, data: { url: d.url || '/' },
-  }));
+  event.waitUntil(Promise.all([
+    self.registration.showNotification(d.title || 'GMM', {
+      body: d.body || '', icon: '/icon-192.png', badge: '/icon-192.png', tag: d.tag, renotify: !!d.tag, data: { url: d.url || '/' },
+    }),
+    // Si la App está abierta, que actualice su bandeja de avisos.
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => list.forEach((c) => c.postMessage({ type: 'gmm-push' }))),
+  ]));
 });
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();

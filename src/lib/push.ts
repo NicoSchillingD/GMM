@@ -48,6 +48,15 @@ export async function disablePush() {
   } catch { /* ignorar */ }
 }
 
+/** Solo administradores: dispositivos con avisos activos por perfil. `null` si no se pudo consultar. */
+export async function deviceCounts(): Promise<Record<string, number> | null> {
+  if (!supabase) return null;
+  try {
+    const r = await call({ action: 'devices' });
+    return r.error || !r.data ? null : (r.data.devices as Record<string, number>);
+  } catch { return null; }
+}
+
 /** Avisa a los demás de un evento (la función decide los destinatarios). No bloquea ni falla la acción del usuario. */
 export function notifyEvent(body: { event: 'failure_created' | 'status_changed' | 'case_assigned' | 'area_assigned'; failure_id?: string; feedback_id?: string; assignment_id?: string }) {
   if (!supabase) return;

@@ -1,8 +1,11 @@
 import { useEffect, useRef } from 'react';
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { AlertTriangle, BarChart3, Boxes, CalendarClock, LayoutDashboard, LogOut, Users, Wallet, ClipboardList, Columns3, Smartphone } from 'lucide-react';
+import { AlertTriangle, BarChart3, BellRing, Boxes, CalendarClock, LayoutDashboard, LogOut, Users, Wallet, ClipboardList, Columns3, Smartphone } from 'lucide-react';
 import { useApp } from './lib/app';
 import { isDemo } from './lib/db';
+import { useInbox } from './lib/inbox';
+import Avisos from './pages/Avisos';
+import PushNudge from './components/PushNudge';
 import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
 import Assets from './pages/Assets';
@@ -21,14 +24,15 @@ import Labels from './pages/Labels';
 
 const links = [
   ['/', 'Dashboard', LayoutDashboard], ['/fallas', 'Fallas', AlertTriangle], ['/tablero', 'Tablero', Columns3], ['/activos', 'Activos', Boxes],
-  ['/ordenes', 'Órdenes', ClipboardList], ['/planes', 'Preventivo', CalendarClock], ['/costos', 'Costos', Wallet],
+  ['/avisos', 'Avisos', BellRing], ['/ordenes', 'Órdenes', ClipboardList], ['/planes', 'Preventivo', CalendarClock], ['/costos', 'Costos', Wallet],
   ['/reportes', 'Reportes', BarChart3], ['/usuarios', 'Usuarios', Users],
 ] as const;
 
 export function App() {
-  const { me, loading, signOut, can } = useApp();
+  const { me, loading, signOut, can, data } = useApp();
   const loc = useLocation();
   const bar = useRef<HTMLElement>(null);
+  const inbox = useInbox(me?.id);
   // Al cambiar de sección, la barra se desliza para dejar visible la pestaña activa.
   useEffect(() => {
     // Centrar la pestaña activa moviendo solo la barra (scrollIntoView movía también la página y la barra "saltaba").
@@ -37,10 +41,12 @@ export function App() {
   }, [loc.pathname, loading, me]);
   if (loading) return <div className="main muted">Cargando…</div>;
   if (!me) return <Login />;
-  const visible = links.filter(([to]) => (to === '/usuarios' ? can() : to === '/costos' || to === '/reportes' ? can('mantenimiento', 'consulta') : true));
+  const visible = links.filter(([to]) => (to === '/avisos' ? inbox.enabled : to === '/usuarios' ? can() : to === '/costos' || to === '/reportes' ? can('mantenimiento', 'consulta') : true));
   const items = visible.map(([to, label, Icon]) => (
-    <NavLink key={to} to={to} end={to === '/'}><Icon size={18} />{label}</NavLink>
+    <NavLink key={to} to={to} end={to === '/'}><Icon size={18} />{label}{to === '/avisos' && inbox.unread > 0 && <span className="nbadge" aria-label={`${inbox.unread} sin leer`}>{inbox.unread > 9 ? '9+' : inbox.unread}</span>}</NavLink>
   ));
+  // Debe recibir avisos: Mantención, administradores o quien tenga áreas o equipos asignados.
+  const needsPush = !isDemo && (me.rol === 'admin' || me.rol === 'mantenimiento' || data.assignments.some((a) => a.profile_id === me.id));
   return (
     <div className="shell">
       <aside className="side">
@@ -55,7 +61,9 @@ export function App() {
         </div>
       </aside>
       <main className="main">
+        <PushNudge needs={needsPush} />
         <Routes>
+          <Route path="/avisos" element={inbox.enabled ? <Avisos inbox={inbox} /> : <Navigate to="/" />} />
           <Route path="/" element={<Dashboard />} />
           <Route path="/activos" element={<Assets />} />
           <Route path="/activos/:id" element={<AssetDetail />} />
