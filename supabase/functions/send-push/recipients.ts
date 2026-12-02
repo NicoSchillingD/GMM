@@ -9,8 +9,8 @@ export interface Notice { recipients: string[]; title: string; body: string; url
 
 export const STATUS_LABEL: Record<string, string> = { abierto: 'Abierto', en_revision: 'En revisión', gestion_compra: 'Gestión de compra', resuelto: 'Resuelto', cerrado: 'Cerrado' };
 
-/** Todo el equipo de Mantención (rol "mantenimiento"). */
-export const maintenanceTeam = (profiles: PProfile[]) => profiles.filter((p) => p.rol === 'mantenimiento').map((p) => p.id);
+/** Quienes reciben el aviso de toda falla o hallazgo nuevo: todo el equipo de Mantención (rol "mantenimiento") y los administradores. */
+export const noticeTeam = (profiles: PProfile[]) => profiles.filter((p) => p.rol === 'mantenimiento' || p.rol === 'admin').map((p) => p.id);
 
 /** Responsables de un activo: quienes tienen asignado el activo, uno de sus activos padre, o su área. */
 export function areaOwners(assetId: string, assets: PAsset[], assignments: PAssignment[]): string[] {
@@ -28,12 +28,12 @@ const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` 
 
 interface Ctx { profiles: PProfile[]; assets: PAsset[]; assignments: PAssignment[]; actor: string }
 
-/** Reporte nuevo: avisa a todo Mantención y a los responsables del área o componente. */
+/** Reporte nuevo: avisa a todo Mantención, a los administradores y a los responsables del área o componente. */
 export function noticeFailureCreated(f: PFailure, c: Ctx): Notice {
   const urgent = f.severidad === 'urgente' || !!f.detiene_produccion;
   const asset = c.assets.find((a) => a.id === f.asset_id);
   return {
-    recipients: uniq([...maintenanceTeam(c.profiles), ...areaOwners(f.asset_id, c.assets, c.assignments)], c.actor),
+    recipients: uniq([...noticeTeam(c.profiles), ...areaOwners(f.asset_id, c.assets, c.assignments)], c.actor),
     title: f.tipo === 'hallazgo' ? `Nuevo hallazgo #${f.numero}` : `${urgent ? 'Falla URGENTE' : 'Nueva falla'} #${f.numero}`,
     body: `${label(asset)} — ${cut(f.descripcion, 90)}`, url: `/fallas/${f.id}`, tag: `failure-${f.id}`, urgent,
   };
