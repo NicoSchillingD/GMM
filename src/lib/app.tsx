@@ -1,5 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { isDemo, list, supabase, uid } from './db';
+import { LIVE_TABLES, MIN_REFRESH_MS, REFRESH_EVERY_MS, debeRefrescar } from './refresh';
 import type { Profile, Tables, TableName } from './types';
 
 type Data = { [K in TableName]: Tables[K][] };
@@ -19,10 +20,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const reload = useCallback(async () => {
-    const res = await Promise.all(NAMES.map((n) => list(n)));
-    setData(Object.fromEntries(NAMES.map((n, i) => [n, res[i]])) as Data);
+  /** Vuelve a leer las tablas indicadas y deja intactas las demás. */
+  const reloadTables = useCallback(async (names: TableName[]) => {
+    const res = await Promise.all(names.map((n) => list(n)));
+    setData((cur) => ({ ...cur, ...Object.fromEntries(names.map((n, i) => [n, res[i]])) }) as Data);
   }, []);
+  const reload = useCallback(() => reloadTables(NAMES), [reloadTables]);
 
   const resolveSupabaseUser = useCallback(async () => {
     if (!supabase) return;
@@ -52,6 +55,34 @@ export function AppProvider({ children }: { children: ReactNode }) {
       } finally { setLoading(false); }
     })();
   }, [reload, resolveSupabaseUser]);
+
+  // Datos al día sin tener que recargar: al volver a la App, cada minuto mientras está visible y apenas llega un push.
+  const refreshing = useRef(false); const lastRefresh = useRef(0); const pending = useRef(false);
+  const meId = me?.id;
+  useEffect(() => {
+    if (isDemo || !meId) return;
+    lastRefresh.current = Date.now();
+    let alive = true;
+    const run = async (force: boolean) => {
+      if (refreshing.current) { if (force) pending.current = true; return; } // un push llegado en pleno refresco se reintenta al terminar
+      if (!force && !debeRefrescar(lastRefresh.current, Date.now(), MIN_REFRESH_MS, false)) return;
+      refreshing.current = true; lastRefresh.current = Date.now();
+      try { await reloadTables(LIVE_TABLES); } catch { /* sin red: se conservan los datos actuales */ } finally { refreshing.current = false; }
+      if (alive && pending.current) { pending.current = false; void run(true); }
+    };
+    const whenVisible = () => { if (document.visibilityState === 'visible') void run(false); };
+    const onSw = (e: MessageEvent) => { if (e.data?.type === 'gmm-push') void run(true); }; // el service worker avisa que llegó un push
+    const timer = setInterval(whenVisible, REFRESH_EVERY_MS);
+    document.addEventListener('visibilitychange', whenVisible);
+    window.addEventListener('focus', whenVisible);
+    window.addEventListener('online', whenVisible);
+    navigator.serviceWorker?.addEventListener('message', onSw);
+    return () => {
+      alive = false; clearInterval(timer);
+      document.removeEventListener('visibilitychange', whenVisible); window.removeEventListener('focus', whenVisible); window.removeEventListener('online', whenVisible);
+      navigator.serviceWorker?.removeEventListener('message', onSw);
+    };
+  }, [meId, reloadTables]);
 
   const signIn = async (idOrEmail: string, password?: string): Promise<string | null> => {
     if (isDemo) {
