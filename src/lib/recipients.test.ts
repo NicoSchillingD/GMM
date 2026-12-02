@@ -16,9 +16,10 @@ describe('destinatarios de avisos', () => {
     expect(areaOwners('comp', assets, assignments).sort()).toEqual(['s1', 's2']);
     expect(areaOwners('otra', assets, assignments)).toEqual(['s3']);
   });
-  it('reporte nuevo: todo Mantención + responsables, sin el que reporta', () => {
-    expect(noticeFailureCreated(f(), ctx('s1')).recipients.sort()).toEqual(['m1', 'm2', 's2']);
-    expect(noticeFailureCreated(f(), ctx('m1')).recipients.sort()).toEqual(['m2', 's1', 's2']);
+  it('reporte nuevo: todo Mantención + administradores + responsables, sin el que reporta', () => {
+    expect(noticeFailureCreated(f(), ctx('s1')).recipients.sort()).toEqual(['adm', 'm1', 'm2', 's2']);
+    expect(noticeFailureCreated(f(), ctx('m1')).recipients.sort()).toEqual(['adm', 'm2', 's1', 's2']);
+    expect(noticeFailureCreated(f(), ctx('adm')).recipients.sort()).toEqual(['m1', 'm2', 's1', 's2']); // el admin que reporta no se avisa a sí mismo
   });
   it('hallazgo y urgencia cambian el título', () => {
     expect(noticeFailureCreated(f({ tipo: 'hallazgo' }), ctx('x')).title).toBe('Nuevo hallazgo #7');
