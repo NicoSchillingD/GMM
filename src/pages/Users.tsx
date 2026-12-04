@@ -14,7 +14,7 @@ export default function UsersPage() {
   const [ed, setEd] = useState<{ nombre: string; email: string; rol: Role } | null>(null);
   const [busy, setBusy] = useState(false);
   const [pw, setPw] = useState('');
-  const pick = (p: Profile) => { setSel(p.id); setPw(''); setAsgMsg(''); if (window.matchMedia('(max-width: 820px)').matches) window.scrollTo({ top: 0 }); setEd({ nombre: p.nombre, email: p.email, rol: p.rol }); setMsg(''); };
+  const pick = (p: Profile) => { setSel(p.id); setPw(''); setAsgMsg(''); if (window.matchMedia('(max-width: 820px)').matches) document.querySelector('.main')?.scrollTo({ top: 0 }); setEd({ nombre: p.nombre, email: p.email, rol: p.rol }); setMsg(''); };
   const admins = data.profiles.filter((p) => p.rol === 'admin');
   // Dispositivos con avisos activos por persona (solo lo ve el administrador; null = sin datos).
   const [dev, setDev] = useState<Record<string, number> | null>(null);
