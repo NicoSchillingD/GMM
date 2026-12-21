@@ -6,6 +6,7 @@ import { availability, downtimeHours, mtbf, mttr } from '../lib/kpi';
 import { avgResponse, areaOfAsset, makeSchedOf, responseHours } from '../lib/schedule';
 import { SCHEDULE_TEXT } from '../config/schedules';
 import { assetLabel, hrs } from '../lib/ui';
+import { areaAndDescendants, areaOptions, areaLabel } from '../lib/areas';
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 
@@ -16,7 +17,7 @@ export default function Reports() {
   const [area, setArea] = useState('');
   const f0 = new Date(`${from}T00:00:00`), t0 = new Date(`${to}T23:59:59`);
   const schedOf = makeSchedOf(data.assets, data.areas); const now = new Date();
-  const inArea = (assetId: string) => !area || areaOfAsset(assetId, data.assets) === area;
+  const inArea = (assetId: string) => !area || areaAndDescendants(area, data.areas).has(areaOfAsset(assetId, data.assets) ?? '');
   const fs = data.failures.filter((f) => { const d = new Date(f.creado); return d >= f0 && d <= t0 && inArea(f.asset_id); });
   const M = mttr(fs, schedOf), B = mtbf(fs, f0, t0, now, schedOf), D = availability(B, M), R = avgResponse(fs, schedOf);
   const costOf = (fid: string) => data.cost_docs.filter((c) => c.failure_id === fid).reduce((s, c) => s + c.monto, 0);
@@ -41,7 +42,7 @@ export default function Reports() {
       <div className="card row" style={{ marginBottom: 16 }}>
         <label className="f">Desde<input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
         <label className="f">Hasta<input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
-        <label className="f">Área<select value={area} onChange={(e) => setArea(e.target.value)}><option value="">Todas</option>{data.areas.map((a) => <option key={a.id} value={a.id}>{a.nombre}</option>)}</select></label>
+        <label className="f">Área<select value={area} onChange={(e) => setArea(e.target.value)}><option value="">Todas</option>{areaOptions(data.areas).map((o) => <option key={o.area.id} value={o.area.id}>{areaLabel(o)}</option>)}</select></label>
       </div>
       <div className="grid g4" style={{ marginBottom: 16 }}>
         <div className="card kpi"><div className="v">{fs.length}</div><div className="l">Fallas</div></div>

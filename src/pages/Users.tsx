@@ -4,6 +4,7 @@ import { useApp } from '../lib/app';
 import { insert, isDemo, remove, supabase, uid, update } from '../lib/db';
 import { deviceCounts, notifyEvent } from '../lib/push';
 import type { Profile, Role } from '../lib/types';
+import { areaOptions, areaLabel } from '../lib/areas';
 
 export default function UsersPage() {
   const { data, me, reload, can } = useApp();
@@ -149,7 +150,7 @@ export default function UsersPage() {
             <div className="row" style={{ margin: '12px 0' }}>
               <select style={{ maxWidth: 110 }} value={asg.kind} onChange={(e) => setAsg({ kind: e.target.value, target: '' })}><option value="area">Área</option><option value="activo">Activo</option></select>
               <select style={{ maxWidth: 260 }} value={asg.target} onChange={(e) => setAsg({ ...asg, target: e.target.value })}><option value="">—</option>
-                {asg.kind === 'area' ? data.areas.map((a) => <option key={a.id} value={a.id}>{a.nombre}</option>) : data.assets.map((a) => <option key={a.id} value={a.id}>{a.tag || 'S/TAG'} · {a.tipo}</option>)}</select>
+                {asg.kind === 'area' ? areaOptions(data.areas).map((o) => <option key={o.area.id} value={o.area.id}>{areaLabel(o)}</option>) : data.assets.map((a) => <option key={a.id} value={a.id}>{a.tag || 'S/TAG'} · {a.tipo}</option>)}</select>
               <button className="btn" onClick={assign}>Asignar</button>
             </div>
             {asgMsg && <div className="alert" role="status">{asgMsg}</div>}

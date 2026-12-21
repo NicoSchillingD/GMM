@@ -7,7 +7,7 @@ export type WOType = 'correctivo' | 'preventivo';
 export type WOStatus = 'pendiente' | 'en_curso' | 'completada';
 
 export interface Profile { id: string; nombre: string; email: string; rol: Role }
-export interface Area { id: string; nombre: string }
+export interface Area { id: string; nombre: string; parent_id?: string | null }
 export interface Asset {
   id: string; parent_id: string | null; area_id: string | null; tag: string; tipo: string;
   marca: string; modelo: string; serie: string; anio_fab: number | null;

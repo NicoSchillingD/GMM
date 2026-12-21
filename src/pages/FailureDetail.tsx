@@ -48,8 +48,8 @@ export default function FailureDetail() {
     catch (e) { setDelErr(e instanceof Error ? e.message : 'No se pudo eliminar.'); setDelBusy(false); }
   };
 
-  const next = allowedTransitions(f, me, data.assets, data.assignments);
-  const owner = isAreaOwner(me, f.asset_id, data.assets, data.assignments);
+  const next = allowedTransitions(f, me, data.assets, data.assignments, data.areas);
+  const owner = isAreaOwner(me, f.asset_id, data.assets, data.assignments, data.areas);
   const send = async () => {
     if (!txt.trim() && !st && !shots.length) return;
     setErr(''); setSending(true);
