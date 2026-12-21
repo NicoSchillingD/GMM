@@ -20,7 +20,7 @@ function loadStore(): Store {
     if (raw) return JSON.parse(raw);
   } catch { /* storage no disponible */ }
   const s = buildSeed();
-  const st: Store = { ...s, failures: [], feedback: [], plans: [], work_orders: [], cost_docs: [] };
+  const st: Store = { ...s, failures: [], feedback: [], plans: [], work_orders: [], cost_docs: [], solpeds: [] };
   saveStore(st);
   return st;
 }
@@ -34,7 +34,7 @@ export async function list<T extends TableName>(t: T): Promise<Tables[T][]> {
     if (error) throw error;
     return data as Tables[T][];
   }
-  return loadStore()[t] as Tables[T][];
+  return (loadStore()[t] ?? []) as Tables[T][];
 }
 export async function insert<T extends TableName>(t: T, row: Tables[T]): Promise<Tables[T]> {
   if (supabase) {
@@ -43,7 +43,7 @@ export async function insert<T extends TableName>(t: T, row: Tables[T]): Promise
     return data as Tables[T];
   }
   const st = loadStore();
-  (st[t] as Tables[T][]).push(row);
+  st[t] = [...((st[t] ?? []) as Tables[T][]), row] as Store[T];
   saveStore(st);
   return row;
 }
@@ -54,7 +54,7 @@ export async function update<T extends TableName>(t: T, id: string, patch: Parti
     return;
   }
   const st = loadStore();
-  const arr = st[t] as { id: string }[];
+  const arr = (st[t] ?? []) as { id: string }[];
   const i = arr.findIndex((r) => r.id === id);
   if (i >= 0) arr[i] = { ...arr[i], ...patch };
   saveStore(st);
@@ -66,6 +66,6 @@ export async function remove(t: TableName, id: string): Promise<void> {
     return;
   }
   const st = loadStore();
-  (st[t] as { id: string }[]) = (st[t] as { id: string }[]).filter((r) => r.id !== id);
+  (st[t] as { id: string }[]) = ((st[t] ?? []) as { id: string }[]).filter((r) => r.id !== id);
   saveStore(st);
 }

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { AlertTriangle, BarChart3, BellRing, Boxes, CalendarClock, LayoutDashboard, LogOut, Users, Wallet, ClipboardList, Columns3, Smartphone } from 'lucide-react';
+import { AlertTriangle, BarChart3, BellRing, Boxes, CalendarClock, LayoutDashboard, LogOut, Users, Wallet, ClipboardList, Columns3, ShoppingCart, Smartphone } from 'lucide-react';
 import { useApp } from './lib/app';
 import { isDemo } from './lib/db';
 import { useInbox } from './lib/inbox';
@@ -16,6 +16,10 @@ import FailureDetail from './pages/FailureDetail';
 import Plans from './pages/Plans';
 import WorkOrders from './pages/WorkOrders';
 import Costs from './pages/Costs';
+import Compras from './pages/Compras';
+import CompraNueva from './pages/CompraNueva';
+import CompraDetalle from './pages/CompraDetalle';
+import { pendingFor } from './lib/compras';
 import Reports from './pages/Reports';
 import UsersPage from './pages/Users';
 import Kanban from './pages/Kanban';
@@ -24,7 +28,7 @@ import Labels from './pages/Labels';
 
 const links = [
   ['/', 'Dashboard', LayoutDashboard], ['/fallas', 'Fallas', AlertTriangle], ['/tablero', 'Tablero', Columns3], ['/activos', 'Activos', Boxes],
-  ['/avisos', 'Avisos', BellRing], ['/ordenes', 'Órdenes', ClipboardList], ['/planes', 'Preventivo', CalendarClock], ['/costos', 'Costos', Wallet],
+  ['/avisos', 'Avisos', BellRing], ['/ordenes', 'Órdenes', ClipboardList], ['/planes', 'Preventivo', CalendarClock], ['/compras', 'Compras', ShoppingCart], ['/costos', 'Costos', Wallet],
   ['/reportes', 'Reportes', BarChart3], ['/usuarios', 'Usuarios', Users],
 ] as const;
 
@@ -41,9 +45,10 @@ export function App() {
   }, [loc.pathname, loading, me]);
   if (loading) return <div className="main muted">Cargando…</div>;
   if (!me) return <Login />;
-  const visible = links.filter(([to]) => (to === '/avisos' ? inbox.enabled : to === '/usuarios' ? can() : to === '/costos' || to === '/reportes' ? can('mantenimiento', 'consulta') : true));
+  const visible = links.filter(([to]) => (to === '/avisos' ? inbox.enabled : to === '/usuarios' ? can() : to === '/compras' || to === '/costos' || to === '/reportes' ? can('mantenimiento', 'consulta') : true));
+  const porActuar = pendingFor(data.solpeds, me).length; // compras que esperan algo de esta persona
   const items = visible.map(([to, label, Icon]) => (
-    <NavLink key={to} to={to} end={to === '/'}><Icon size={18} />{label}{to === '/avisos' && inbox.unread > 0 && <span className="nbadge" aria-label={`${inbox.unread} sin leer`}>{inbox.unread > 9 ? '9+' : inbox.unread}</span>}</NavLink>
+    <NavLink key={to} to={to} end={to === '/'}><Icon size={18} />{label}{to === '/avisos' && inbox.unread > 0 && <span className="nbadge" aria-label={`${inbox.unread} sin leer`}>{inbox.unread > 9 ? '9+' : inbox.unread}</span>}{to === '/compras' && porActuar > 0 && <span className="nbadge" aria-label={`${porActuar} esperan tu acción`}>{porActuar > 9 ? '9+' : porActuar}</span>}</NavLink>
   ));
   // Debe recibir avisos: Mantención, administradores o quien tenga áreas o equipos asignados.
   const needsPush = !isDemo && (me.rol === 'admin' || me.rol === 'mantenimiento' || data.assignments.some((a) => a.profile_id === me.id));
@@ -73,6 +78,9 @@ export function App() {
           <Route path="/fallas/:id" element={<FailureDetail />} />
           <Route path="/ordenes" element={<WorkOrders />} />
           <Route path="/planes" element={<Plans />} />
+          <Route path="/compras" element={can('mantenimiento', 'consulta') ? <Compras /> : <Navigate to="/" />} />
+          <Route path="/compras/nueva" element={<CompraNueva />} />
+          <Route path="/compras/:id" element={can('mantenimiento', 'consulta') ? <CompraDetalle /> : <Navigate to="/" />} />
           <Route path="/costos" element={<Costs />} />
           <Route path="/reportes" element={<Reports />} />
           <Route path="/etiquetas" element={can('mantenimiento') ? <Labels /> : <Navigate to="/" />} />
