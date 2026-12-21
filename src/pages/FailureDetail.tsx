@@ -6,7 +6,8 @@ import { useApp } from '../lib/app';
 import { insert, isDemo, uid, update } from '../lib/db';
 import { scanInvoice } from '../lib/scanInvoice';
 import { notifyEvent } from '../lib/push';
-import { fmtDate, FAIL_STATUS, FailBadge, KindBadge, SevBadge, assetLabel, fmt, hrs } from '../lib/ui';
+import { STATUS as SOLPED_STATUS } from '../lib/compras';
+import { Badge, fmtDate, FAIL_STATUS, FailBadge, KindBadge, SevBadge, assetLabel, fmt, hrs } from '../lib/ui';
 import { downtimeHours } from '../lib/kpi';
 import { makeSchedOf, responseHours } from '../lib/schedule';
 import { failureExtraFields } from '../config/failureFields';
@@ -128,6 +129,12 @@ export default function FailureDetail() {
           </>}
         </div>
       </div>
+
+      {(isMant || data.solpeds.some((x) => x.failure_id === f.id)) && <div className="card" style={{ marginTop: 16 }}><h2>Compras de esta falla (SOLPED)</h2>
+        {data.solpeds.filter((x) => x.failure_id === f.id).map((x) => <p key={x.id} style={{ margin: '6px 0' }}><Link to={`/compras/${x.id}`}>SOLPED #{x.numero} · {x.titulo}</Link> <Badge t={SOLPED_STATUS[x.estado].label} c={SOLPED_STATUS[x.estado].badge} /></p>)}
+        {!data.solpeds.some((x) => x.failure_id === f.id) && <p className="muted">Aún no hay solicitudes de compra para esta falla.</p>}
+        {isMant && <Link className="btn sec sm" to={`/compras/nueva?falla=${f.id}`}>Solicitar compra de repuestos, servicios o insumos</Link>}
+      </div>}
 
       <div className="card" style={{ marginTop: 16 }}><h2>Costos asociados · ${costs.reduce((s, c) => s + c.monto, 0).toLocaleString('es-CL')}</h2>
         {!!costs.length && <table className="stack labeled"><thead><tr><th>Tipo</th><th>N° documento</th><th>Proveedor</th><th>Fecha de compra</th><th>Llegada estimada</th><th style={{ textAlign: 'right' }}>Monto</th></tr></thead><tbody>{costs.map((c) => <tr key={c.id}><td data-label="Tipo" style={{ textTransform: 'capitalize' }}>{c.tipo}</td><td data-label="N° documento">{c.numero || '—'}</td><td data-label="Proveedor">{c.proveedor || '—'}</td><td data-label="Fecha de compra">{fmtDate(c.fecha)}</td><td data-label="Llegada estimada">{c.tipo !== 'compra' ? 'No aplica' : isMant

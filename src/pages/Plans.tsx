@@ -1,5 +1,6 @@
 import { Top } from '../components/Brand';
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useApp } from '../lib/app';
 import { insert, remove, uid, update } from '../lib/db';
 import { assetLabel } from '../lib/ui';
@@ -41,7 +42,7 @@ export default function Plans() {
       <div className="card"><table className="stack"><thead><tr><th>Plan</th><th>Activo</th><th>Cada</th><th>Próxima</th><th /></tr></thead><tbody>
         {rows.map((p) => <tr key={p.id}><td><b>{p.nombre}</b><div className="muted">{p.tareas.length} tareas</div></td><td>{assetLabel(A(p.asset_id))}</td><td>{p.frecuencia_dias} d</td>
           <td><span className={`badge ${p.proxima_fecha < today ? 'bad' : 'ok'}`}>{new Date(p.proxima_fecha).toLocaleDateString('es-CL')}</span></td>
-          <td>{can('mantenimiento') && <div className="row"><button className="btn sm" onClick={() => generate(p.id)}>Generar OT</button><button className="btn ghost sm" onClick={async () => { await remove('plans', p.id); await reload(); }}>Eliminar</button></div>}</td></tr>)}
+          <td>{can('mantenimiento') && <div className="row"><button className="btn sm" onClick={() => generate(p.id)}>Generar OT</button><Link className="btn ghost sm" to={`/compras/nueva?plan=${p.id}`}>Solicitar compra</Link><button className="btn ghost sm" onClick={async () => { await remove('plans', p.id); await reload(); }}>Eliminar</button></div>}</td></tr>)}
         {!rows.length && <tr><td className="muted">Sin planes. {me?.rol}</td></tr>}
       </tbody></table></div>
     </>

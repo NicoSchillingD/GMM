@@ -30,7 +30,7 @@ export function buildSeed() {
   areas.push({ id: 'area-cristales', nombre: 'Cristales', parent_id: null });
   const people = [...new Set(rows.map((r) => r.responsable).filter(Boolean))];
   const profiles: Profile[] = [
-    { id: 'u-admin', nombre: 'Administrador GMM', email: 'admin@glasstech.cl', rol: 'admin' },
+    { id: 'u-admin', nombre: 'Administrador GMM', email: 'admin@glasstech.cl', rol: 'admin', aprueba_solped: true, aprueba_oc: true },
     { id: 'u-mant', nombre: 'Equipo Mantenimiento', email: 'mantenimiento@glasstech.cl', rol: 'mantenimiento' },
     ...people.map((nombre) => ({ id: `u-${slug(nombre)}`, nombre, email: `${slug(nombre)}@glasstech.cl`, rol: 'supervisor' as const })),
   ];
