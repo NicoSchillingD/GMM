@@ -62,10 +62,10 @@ Deno.serve(async (req) => {
   if (action !== 'notify') return json({ error: 'Acción inválida' }, 400);
 
   // ── Avisos: los destinatarios y el texto salen de la base de datos, nunca del cliente ──
-  const [{ data: profiles }, { data: assets }, { data: assignments }] = await Promise.all([
-    db.from('profiles').select('id, nombre, rol'), db.from('assets').select('id, parent_id, area_id, tag, tipo, marca'), db.from('assignments').select('id, profile_id, asset_id, area_id'),
+  const [{ data: profiles }, { data: assets }, { data: assignments }, { data: areas }] = await Promise.all([
+    db.from('profiles').select('id, nombre, rol'), db.from('assets').select('id, parent_id, area_id, tag, tipo, marca'), db.from('assignments').select('id, profile_id, asset_id, area_id'), db.from('areas').select('id, parent_id'),
   ]);
-  const c = { profiles: profiles ?? [], assets: assets ?? [], assignments: assignments ?? [], actor: me.id };
+  const c = { profiles: profiles ?? [], assets: assets ?? [], assignments: assignments ?? [], areas: areas ?? [], actor: me.id };
   const mant = me.rol === 'admin' || me.rol === 'mantenimiento';
   const recent = (iso: string) => Date.now() - new Date(iso).getTime() < RECENT_MS;
   const loadFailure = async (id: unknown) => (typeof id === 'string' ? (await db.from('failures').select('id, numero, tipo, asset_id, severidad, detiene_produccion, descripcion, encargado_id, reportado_por, creado').eq('id', id).maybeSingle()).data : null);

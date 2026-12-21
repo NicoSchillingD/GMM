@@ -5,7 +5,8 @@ import { Plus, QrCode } from 'lucide-react';
 import { useApp } from '../lib/app';
 import { insert, uid, update } from '../lib/db';
 import { AssetBadge, Badge } from '../lib/ui';
-import type { Asset, AssetStatus } from '../lib/types';
+import type { Area, Asset, AssetStatus } from '../lib/types';
+import { areaAndDescendants, areaOptions, areaLabel, childrenOf } from '../lib/areas';
 
 const blank = (): Asset => ({ id: uid(), parent_id: null, area_id: null, tag: '', tipo: '', marca: '', modelo: '', serie: '', anio_fab: null, estado: 'operativo', criticidad: '', diagnostico: '', es_componente: false });
 
@@ -14,7 +15,7 @@ export default function Assets() {
   const [q, setQ] = useState(''); const [area, setArea] = useState(''); const [sp] = useSearchParams(); const [st, setSt] = useState(sp.get('estado') ?? '');
   const [edit, setEdit] = useState<Asset | null>(null);
   const [view, setView] = useState<'arbol' | 'tabla'>('arbol');
-  const match = (a: Asset) => (!area || a.area_id === area) && (!st || a.estado === st)
+  const match = (a: Asset) => (!area || (!!a.area_id && areaAndDescendants(area, data.areas).has(a.area_id))) && (!st || a.estado === st)
     && (!q || `${a.tag} ${a.tipo} ${a.marca} ${a.modelo} ${a.serie}`.toLowerCase().includes(q.toLowerCase()));
   const kids = useMemo(() => {
     const m = new Map<string | null, Asset[]>();
@@ -44,6 +45,14 @@ export default function Assets() {
     if (exists) await update('assets', edit.id, edit); else await insert('assets', edit);
     setEdit(null); await reload();
   };
+  const AreaNode = (ar: Area, depth: number): React.ReactNode => {
+    const ids = areaAndDescendants(ar.id, data.areas);
+    const total = roots.filter((a) => a.area_id && ids.has(a.area_id)).length;
+    const rs = roots.filter((a) => a.area_id === ar.id);
+    return total ? <details key={ar.id} open style={depth ? { marginLeft: 16 } : undefined}><summary style={{ cursor: 'pointer', padding: '6px 0' }}><h3 style={{ display: 'inline' }}>{ar.nombre} <span className="muted">({total})</span></h3></summary>
+      {childrenOf(ar.id, data.areas).map((c) => AreaNode(c, depth + 1))}
+      {rs.length > 0 && <ul>{rs.map((a) => <Node key={a.id} a={a} />)}</ul>}</details> : null;
+  };
   const areaName = (id: string | null) => data.areas.find((a) => a.id === id)?.nombre ?? '—';
   const roots = (kids.get(null) ?? []);
 
@@ -58,7 +67,7 @@ export default function Assets() {
       </Top>
       <div className="card row" style={{ marginBottom: 16 }}>
         <input style={{ maxWidth: 260 }} placeholder="Buscar TAG, tipo, marca…" value={q} onChange={(e) => setQ(e.target.value)} />
-        <select style={{ maxWidth: 200 }} value={area} onChange={(e) => setArea(e.target.value)}><option value="">Todas las áreas</option>{data.areas.map((a) => <option key={a.id} value={a.id}>{a.nombre}</option>)}</select>
+        <select style={{ maxWidth: 200 }} value={area} onChange={(e) => setArea(e.target.value)}><option value="">Todas las áreas</option>{areaOptions(data.areas).map((o) => <option key={o.area.id} value={o.area.id}>{areaLabel(o)}</option>)}</select>
         <select style={{ maxWidth: 200 }} value={st} onChange={(e) => setSt(e.target.value)}><option value="">Todos los estados</option><option value="operativo">Operativo</option><option value="fuera_servicio">Fuera de servicio</option><option value="en_mantencion">En mantención</option><option value="standby">Standby</option><option value="desincorporado">Desincorporado</option></select>
         <span className="muted">{data.assets.filter(match).length} de {data.assets.length}</span>
       </div>
@@ -70,7 +79,7 @@ export default function Assets() {
             {(['tag', 'tipo', 'marca', 'modelo', 'serie'] as const).map((k) => <label key={k} className="f">{k.toUpperCase()}<input value={edit[k]} onChange={(e) => setEdit({ ...edit, [k]: e.target.value })} /></label>)}
             <label className="f">Año fabricación<input type="number" value={edit.anio_fab ?? ''} onChange={(e) => setEdit({ ...edit, anio_fab: e.target.value ? Number(e.target.value) : null })} /></label>
             <label className="f">Criticidad<input value={edit.criticidad} placeholder="A1…C3" onChange={(e) => setEdit({ ...edit, criticidad: e.target.value })} /></label>
-            <label className="f">Área<select value={edit.area_id ?? ''} onChange={(e) => setEdit({ ...edit, area_id: e.target.value || null })}><option value="">—</option>{data.areas.map((a) => <option key={a.id} value={a.id}>{a.nombre}</option>)}</select></label>
+            <label className="f">Área<select value={edit.area_id ?? ''} onChange={(e) => setEdit({ ...edit, area_id: e.target.value || null })}><option value="">—</option>{areaOptions(data.areas).map((o) => <option key={o.area.id} value={o.area.id}>{areaLabel(o)}</option>)}</select></label>
             <label className="f">Estado<select value={edit.estado} onChange={(e) => setEdit({ ...edit, estado: e.target.value as AssetStatus })}><option value="operativo">Operativo</option><option value="fuera_servicio">Fuera de servicio</option><option value="en_mantencion">En mantención</option><option value="standby">Standby</option><option value="desincorporado">Desincorporado</option></select></label>
             <label className="f">Anidar bajo<select value={edit.parent_id ?? ''} onChange={(e) => setEdit({ ...edit, parent_id: e.target.value || null })}><option value="">(ninguno · activo raíz)</option>{data.assets.filter((a) => a.id !== edit.id).map((a) => <option key={a.id} value={a.id}>{a.tag || 'S/TAG'} · {a.tipo}</option>)}</select></label>
           </div>
@@ -83,10 +92,7 @@ export default function Assets() {
       <div className="card">
         {view === 'arbol' && !filtering ? (
           <div className="tree">
-            {data.areas.map((ar) => {
-              const rs = roots.filter((a) => a.area_id === ar.id);
-              return rs.length ? <details key={ar.id} open><summary style={{ cursor: 'pointer', padding: '6px 0' }}><h3 style={{ display: 'inline' }}>{ar.nombre} <span className="muted">({rs.length})</span></h3></summary><ul>{rs.map((a) => <Node key={a.id} a={a} />)}</ul></details> : null;
-            })}
+            {data.areas.filter((ar) => !ar.parent_id).map((ar) => AreaNode(ar, 0))}
             {roots.filter((a) => !a.area_id).length > 0 && <ul>{roots.filter((a) => !a.area_id).map((a) => <Node key={a.id} a={a} />)}</ul>}
           </div>
         ) : (
